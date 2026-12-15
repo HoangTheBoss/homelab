@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cross-seed
+  namespace: media
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cross-seed
+  template:
+    metadata:
+      labels:
+        app: cross-seed
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: cross-seed
+          image: ghcr.io/cross-seed/cross-seed@sha256:a1fed512261fd968c55cb03c51cff9c6620aa76a34b3b591afca95c890aa8225
+          args: ["daemon"]
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+          ports:
+            - name: http
+              containerPort: 2468
+          readinessProbe:
+            tcpSocket: {port: http}
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - name: cross-seed-config
+              mountPath: /config
+            - name: jellyfin-media
+              mountPath: /data
+      volumes:
+        - name: cross-seed-config
+          persistentVolumeClaim:
+            claimName: cross-seed-config
+        - name: jellyfin-media
+          persistentVolumeClaim:
+            claimName: jellyfin-media
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cross-seed
+  namespace: media
+spec:
+  type: ClusterIP
+  selector:
+    app: cross-seed
+  ports:
+    - name: http
+      port: 2468
+      targetPort: http

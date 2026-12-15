@@ -1,0 +1,39 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: nfs-provisioner
+  namespace: storage
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: nfs-subdir-external-provisioner
+      version: ">=4.0.0"
+      sourceRef:
+        kind: HelmRepository
+        name: nfs-subdir-external-provisioner
+        namespace: flux-system
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  values:
+    nfs:
+      server: "10.17.1.100"
+      path: "/volume1/k3s-shared"
+      mountOptions:
+        - nfsvers=4.1
+        - tcp
+        - hard
+        - noatime
+    storageClass:
+      name: synology-nfs
+      defaultClass: false
+      reclaimPolicy: Retain
+      archiveOnDelete: true
+      accessModes:
+        - ReadWriteMany
+    replicaCount: 1

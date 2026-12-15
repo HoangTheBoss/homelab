@@ -1,0 +1,36 @@
+---
+# Run from automation/ with --limit k3s_primary. No kube-vip or Flux on the pilot.
+- ansible.builtin.import_playbook: playbooks/bootstrap/01-prep.yml
+  when: inventory_hostname in groups['k3s_primary']
+
+- ansible.builtin.import_playbook: playbooks/bootstrap/03-k3s.yml
+  when: inventory_hostname in groups['k3s_primary']
+  vars:
+    # With no supplied token, K3s generates its own on first initialization.
+    k3s_token: ""
+
+- name: Confirm pilot owns a single-node cluster
+  hosts: k3s_primary
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Read registered nodes
+      ansible.builtin.command: /usr/local/bin/k3s kubectl get nodes -o json
+      register: pilot_nodes
+      changed_when: false
+
+    - name: Refuse pilot-only settings on an expanded cluster
+      ansible.builtin.assert:
+        that:
+          - (pilot_nodes.stdout | from_json)['items'] | map(attribute='metadata.name') | list == [inventory_hostname]
+        fail_msg: "Pilot settings require exactly the expected primary node."
+
+- ansible.builtin.import_playbook: playbooks/bootstrap/04-cilium.yml
+  vars:
+    k3s_api_host: "{{ node_ip }}"
+    cilium_operator_replicas: 1
+    cilium_hubble_enabled: false
+
+- ansible.builtin.import_playbook: playbooks/bootstrap/06-kubeconfig.yml
+  vars:
+    k3s_api_host: "{{ node_ip }}"

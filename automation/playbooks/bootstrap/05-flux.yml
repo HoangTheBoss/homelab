@@ -1,0 +1,47 @@
+---
+- name: Install Flux CD & Initialize GitOps Reconciliation
+  hosts: k3s_primary
+  become: true
+  tasks:
+    - name: Ensure /etc/flux directory exists
+      ansible.builtin.file:
+        path: /etc/flux
+        state: directory
+        mode: '0755'
+
+    - name: Install Flux CD controllers and CRDs
+      ansible.builtin.command: >-
+        /usr/local/bin/kubectl apply --server-side -f
+        https://github.com/fluxcd/flux2/releases/download/{{ flux_version }}/install.yaml
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Wait for Flux controllers to become ready
+      ansible.builtin.command: >-
+        /usr/local/bin/kubectl wait --for=condition=Available deployment --all -n flux-system --timeout=180s
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Copy root gotk-sync.yaml manifest to primary node
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../../services/k8s/flux-system/gotk-sync.yaml"
+        dest: "/etc/flux/gotk-sync.yaml"
+        mode: '0644'
+
+    - name: Apply root GitRepository and Kustomization to bootstrap GitOps
+      ansible.builtin.command: >-
+        /usr/local/bin/kubectl apply -f /etc/flux/gotk-sync.yaml
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Verify Flux root synchronization state
+      ansible.builtin.command: >-
+        /usr/local/bin/kubectl get gitrepositories,kustomizations -n flux-system
+      register: flux_status
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      changed_when: false
+
+    - name: Display Flux GitOps status
+      ansible.builtin.debug:
+        var: flux_status.stdout_lines

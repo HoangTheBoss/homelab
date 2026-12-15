@@ -1,0 +1,99 @@
+---
+- name: Bootstrap Primary K3s Server (k3s-01)
+  hosts: k3s_primary
+  become: true
+  tasks:
+    - name: Download and install K3s on primary node
+      ansible.builtin.shell: |
+        set -o pipefail
+        curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="{{ k3s_version }}" \
+        sh -s - server \
+          --cluster-init \
+          --tls-san="{{ control_plane_vip }}" \
+          --node-name="{{ inventory_hostname }}" \
+          --node-ip="{{ node_ip }}" \
+          --node-external-ip="{{ node_ip }}" \
+          --cluster-cidr="{{ pod_cidr }}" \
+          --service-cidr="{{ service_cidr }}" \
+          --write-kubeconfig-mode=600 \
+          {{ k3s_disable_args }}
+      args:
+        creates: /usr/local/bin/k3s
+        executable: /bin/bash
+      environment: "{{ {'K3S_TOKEN': k3s_token} if k3s_token | default('') | length else {} }}"
+      no_log: true
+
+    - name: Ensure K3s service is started and enabled
+      ansible.builtin.systemd:
+        name: k3s
+        state: started
+        enabled: true
+
+    - name: Wait for K3s node token to be generated
+      ansible.builtin.wait_for:
+        path: /var/lib/rancher/k3s/server/node-token
+        state: present
+        timeout: 60
+
+    - name: Wait for the primary node to register with the API server
+      ansible.builtin.command: /usr/local/bin/k3s kubectl get node {{ inventory_hostname | quote }}
+      register: k3s_primary_registration
+      changed_when: false
+      until: k3s_primary_registration.rc == 0
+      retries: 20
+      delay: 3
+
+- name: Join Secondary K3s Servers (k3s-02, k3s-03)
+  hosts: k3s_secondary
+  become: true
+  tasks:
+    - name: Check whether K3s is installed on this server
+      ansible.builtin.stat:
+        path: /usr/local/bin/k3s
+      register: k3s_secondary_binary
+
+    - name: Require an operator-supplied server token before a new join
+      ansible.builtin.assert:
+        that: k3s_token | default('') | length > 0
+        fail_msg: "Set K3S_TOKEN in the controller environment for a new server join."
+      when: not k3s_secondary_binary.stat.exists
+
+    - name: Download and join K3s secondary server nodes
+      ansible.builtin.shell: |
+        set -o pipefail
+        curl -sfL https://get.k3s.io | INSTALL_K3S_VERSION="{{ k3s_version }}" \
+        sh -s - server \
+          --server="https://{{ control_plane_vip }}:{{ api_port }}" \
+          --tls-san="{{ control_plane_vip }}" \
+          --node-name="{{ inventory_hostname }}" \
+          --node-ip="{{ node_ip }}" \
+          --node-external-ip="{{ node_ip }}" \
+          --cluster-cidr="{{ pod_cidr }}" \
+          --service-cidr="{{ service_cidr }}" \
+          --write-kubeconfig-mode=600 \
+          {{ k3s_disable_args }}
+      args:
+        creates: /usr/local/bin/k3s
+        executable: /bin/bash
+      environment:
+        K3S_TOKEN: "{{ k3s_token }}"
+      no_log: true
+
+    - name: Ensure K3s service is started and enabled
+      ansible.builtin.systemd:
+        name: k3s
+        state: started
+        enabled: true
+
+- name: Verify K3s Cluster State
+  hosts: k3s_primary
+  become: true
+  tasks:
+    - name: Query cluster nodes
+      ansible.builtin.command: /usr/local/bin/kubectl get nodes -o wide
+      register: nodes_output
+      changed_when: false
+
+    - name: Display cluster nodes
+      ansible.builtin.debug:
+        var: nodes_output.stdout_lines

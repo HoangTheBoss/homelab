@@ -1,0 +1,34 @@
+# Root GitRepository and Kustomization linking Flux CD to this Git repository
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: homelab
+  namespace: flux-system
+spec:
+  interval: 1m
+  url: https://github.com/HoangTheBoss/homelab.git
+  ref:
+    branch: main
+  ignore: |
+    # Exclude non-Kubernetes directories from GitOps reconciliation
+    /.archive/
+    /.gemini/
+    /infra/
+    /automation/
+    /services/edge/
+    /services/standalone/
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: homelab-k8s-root
+  namespace: flux-system
+spec:
+  interval: 10m
+  path: ./services/k8s
+  # Adopt the existing cluster without deleting untracked workloads.
+  prune: false
+  sourceRef:
+    kind: GitRepository
+    name: homelab
+  timeout: 5m

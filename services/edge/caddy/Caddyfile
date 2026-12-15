@@ -1,0 +1,21 @@
+# Caddy Edge Reverse Proxy Configuration (Runs outside Kubernetes on pvedge LXC 101)
+# Routes Internet / LAN HTTPS traffic to the Cilium Gateway API VIP (10.17.3.10)
+
+{
+	email admin@example.com
+}
+
+# Homelab Internal / External Wildcard Domain
+*.example.com {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
+
+	# Forward all HTTP/HTTPS requests to Cilium Gateway API VIP
+	reverse_proxy 10.17.3.10:80 {
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+}

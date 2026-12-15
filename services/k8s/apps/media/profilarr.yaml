@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: profilarr
+  namespace: media
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: profilarr
+  template:
+    metadata:
+      labels:
+        app: profilarr
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: profilarr
+          image: santiagosayshey/profilarr@sha256:8033e9c6d6995f37625afeb93d7020e99566f549ae83b65f1db7e11048952d0f
+          ports:
+            - name: http
+              containerPort: 6868
+          readinessProbe:
+            tcpSocket: {port: http}
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - name: profilarr-config
+              mountPath: /config
+      volumes:
+        - name: profilarr-config
+          persistentVolumeClaim:
+            claimName: profilarr-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: profilarr
+  namespace: media
+spec:
+  type: ClusterIP
+  selector:
+    app: profilarr
+  ports:
+    - name: http
+      port: 6868
+      targetPort: http

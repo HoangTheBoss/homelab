@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cleanuparr
+  namespace: media
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: cleanuparr
+  template:
+    metadata:
+      labels:
+        app: cleanuparr
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: cleanuparr
+          image: ghcr.io/cleanuparr/cleanuparr@sha256:8136c3beda7aa217012657e0ee31f0473ff4ae7e54a156730ff04523987fa815
+          env:
+            - name: TZ
+              value: Asia/Ho_Chi_Minh
+            - name: PORT
+              value: "11011"
+            - name: BASE_PATH
+              value: ""
+          ports:
+            - name: http
+              containerPort: 11011
+          readinessProbe:
+            tcpSocket: {port: http}
+          resources:
+            requests: {cpu: 25m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts:
+            - name: cleanuparr-config
+              mountPath: /config
+            - name: jellyfin-media
+              mountPath: /data
+      volumes:
+        - name: cleanuparr-config
+          persistentVolumeClaim:
+            claimName: cleanuparr-config
+        - name: jellyfin-media
+          persistentVolumeClaim:
+            claimName: jellyfin-media
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cleanuparr
+  namespace: media
+spec:
+  type: ClusterIP
+  selector:
+    app: cleanuparr
+  ports:
+    - name: http
+      port: 11011
+      targetPort: http

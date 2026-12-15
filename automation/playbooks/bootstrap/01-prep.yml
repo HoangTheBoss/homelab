@@ -1,0 +1,76 @@
+---
+- name: Prepare OS nodes for K3s, Cilium eBPF, and Longhorn
+  hosts: k3s_cluster
+  become: true
+  tasks:
+    - name: Disable swap immediately
+      ansible.builtin.command: swapoff -a
+      changed_when: false
+
+    - name: Remove swap entry from /etc/fstab
+      ansible.builtin.replace:
+        path: /etc/fstab
+        regexp: '^(\s*[^#\s]+\s+none\s+swap\s+.*)$'
+        replace: '# \1'
+
+    - name: Ensure required kernel modules are loaded at boot
+      ansible.builtin.copy:
+        dest: /etc/modules-load.d/k3s-prep.conf
+        mode: '0644'
+        content: |
+          overlay
+          br_netfilter
+          iscsi_tcp
+          wireguard
+
+    - name: Load kernel modules immediately
+      community.general.modprobe:
+        name: "{{ item }}"
+        state: present
+      loop:
+        - overlay
+        - br_netfilter
+        - iscsi_tcp
+        - wireguard
+      ignore_errors: true
+
+    - name: Configure sysctl settings for Kubernetes and inotify
+      ansible.posix.sysctl:
+        name: "{{ item.name }}"
+        value: "{{ item.value }}"
+        state: present
+        reload: true
+        sysctl_file: /etc/sysctl.d/99-kubernetes.conf
+      loop:
+        - { name: 'net.ipv4.ip_forward', value: '1' }
+        - { name: 'net.bridge.bridge-nf-call-iptables', value: '1' }
+        - { name: 'net.bridge.bridge-nf-call-ip6tables', value: '1' }
+        - { name: 'fs.inotify.max_user_instances', value: '8192' }
+        - { name: 'fs.inotify.max_user_watches', value: '524288' }
+
+    - name: Install prerequisite packages for Longhorn and Cilium
+      ansible.builtin.apt:
+        name:
+          - open-iscsi
+          - nfs-common
+          - util-linux
+          - curl
+          - iptables
+          - ipset
+          - socat
+        state: present
+        update_cache: true
+
+    - name: Enable and start iscsid service
+      ansible.builtin.systemd:
+        name: iscsid
+        enabled: true
+        state: started
+
+    - name: Mount bpffs for Cilium eBPF
+      ansible.posix.mount:
+        path: /sys/fs/bpf
+        src: bpffs
+        fstype: bpf
+        opts: rw,nosuid,nodev,noexec,relatime,mode=700
+        state: mounted

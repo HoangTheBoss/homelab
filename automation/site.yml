@@ -1,0 +1,20 @@
+---
+# Master Automation Playbook: Bootstrap Complete K3s HA Cluster, Cilium eBPF & Flux CD GitOps
+
+- name: Phase 1 - Prepare Host OS (sysctl, modules, swapoff, bpffs, iscsid)
+  ansible.builtin.import_playbook: playbooks/bootstrap/01-prep.yml
+
+- name: Phase 2 - Deploy kube-vip HA Static Pod (10.17.2.10:6443)
+  ansible.builtin.import_playbook: playbooks/bootstrap/02-kube-vip.yml
+
+- name: Phase 3 - Bootstrap K3s Control-Plane (embedded etcd, no flannel/kube-proxy)
+  ansible.builtin.import_playbook: playbooks/bootstrap/03-k3s.yml
+
+- name: Phase 4 - Deploy Cilium eBPF CNI & Gateway API CRDs
+  ansible.builtin.import_playbook: playbooks/bootstrap/04-cilium.yml
+
+- name: Phase 5 - Install Flux CD & Initialize GitOps Reconciliation
+  ansible.builtin.import_playbook: playbooks/bootstrap/05-flux.yml
+
+- name: Phase 6 - Fetch Sanitized Kubeconfig for Local Management
+  ansible.builtin.import_playbook: playbooks/bootstrap/06-kubeconfig.yml

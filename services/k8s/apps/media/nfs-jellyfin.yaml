@@ -1,0 +1,27 @@
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: media-jellyfin-nfs
+spec:
+  capacity:
+    storage: 6Ti
+  accessModes: [ReadWriteMany]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: ""
+  mountOptions: [nfsvers=4.1, tcp, hard, noatime]
+  nfs:
+    server: 10.17.1.100
+    path: /volume1/Jellyfin
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: jellyfin-media
+  namespace: media
+spec:
+  accessModes: [ReadWriteMany]
+  storageClassName: ""
+  volumeName: media-jellyfin-nfs
+  resources:
+    requests:
+      storage: 6Ti

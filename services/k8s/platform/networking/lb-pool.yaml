@@ -1,0 +1,8 @@
+apiVersion: cilium.io/v2
+kind: CiliumLoadBalancerIPPool
+metadata:
+  name: lan-lb-pool
+spec:
+  blocks:
+    - start: 10.17.3.10
+      stop: 10.17.3.30

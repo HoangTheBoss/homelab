@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - nfs-jellyfin.yaml
+  - pvcs.yaml
+  - gluetun.yaml
+  - sonarr.yaml
+  - radarr.yaml
+  - cleanuparr.yaml
+  - cross-seed.yaml
+  - profilarr.yaml
+  - doplarr.yaml
+  - httproutes.yaml

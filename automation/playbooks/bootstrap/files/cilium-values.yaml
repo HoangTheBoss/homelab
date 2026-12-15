@@ -1,0 +1,58 @@
+# Cilium Helm Chart Values for K3s HA + eBPF Native Routing + Gateway API
+
+k8sServiceHost: "10.17.2.10"
+k8sServicePort: 6443
+
+# Replace kube-proxy completely with eBPF
+kubeProxyReplacement: true
+
+# Native Routing without overlay encapsulation
+routingMode: native
+autoDirectNodeRoutes: true
+ipv4NativeRoutingCIDR: "10.42.0.0/16"
+
+# Node and IPAM Configuration
+ipam:
+  mode: kubernetes
+
+# eBPF Masquerading and TPROXY (No iptables)
+bpf:
+  masquerade: true
+  tproxy: true
+
+# Socket-level load balancing
+socketLB:
+  enabled: true
+  hostNamespaceOnly: false
+
+# Gateway API Support (Replaces Traefik / Ingress-NGINX)
+gatewayAPI:
+  enabled: true
+
+# L2 LoadBalancer IP Announcements (Replaces MetalLB)
+l2announcements:
+  enabled: true
+
+k8sClientRateLimit:
+  qps: 20
+  burst: 40
+
+# High Availability Cilium Operator
+operator:
+  replicas: 2
+  rollOutPods: true
+
+# Observability - Hubble & Hubble UI
+hubble:
+  enabled: true
+  relay:
+    enabled: true
+    rollOutPods: true
+  ui:
+    enabled: true
+    replicas: 1
+    rollOutPods: true
+
+# CNI Chaining disabled (standalone Cilium)
+cni:
+  chainingMode: none

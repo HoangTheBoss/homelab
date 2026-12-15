@@ -1,0 +1,104 @@
+---
+- name: Deploy Cilium eBPF CNI, Gateway API & L2 LoadBalancer
+  hosts: k3s_primary
+  become: true
+  vars:
+    helm_version: "v3.17.0"
+  tasks:
+    - name: Check if Helm binary exists on primary node
+      ansible.builtin.stat:
+        path: /usr/local/bin/helm
+      register: helm_bin
+
+    - name: Download and install Helm CLI on primary node if missing
+      when: not helm_bin.stat.exists
+      block:
+        - name: Download Helm archive
+          ansible.builtin.get_url:
+            url: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
+            checksum: "sha256:https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz.sha256sum"
+            dest: "/tmp/helm-{{ helm_version }}.tar.gz"
+            mode: '0644'
+
+        - name: Extract Helm binary
+          ansible.builtin.unarchive:
+            src: "/tmp/helm-{{ helm_version }}.tar.gz"
+            dest: "/tmp"
+            remote_src: true
+
+        - name: Move Helm binary to /usr/local/bin
+          ansible.builtin.copy:
+            src: /tmp/linux-amd64/helm
+            dest: /usr/local/bin/helm
+            mode: '0755'
+            remote_src: true
+
+        - name: Clean up Helm download artifacts
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop:
+            - "/tmp/helm-{{ helm_version }}.tar.gz"
+            - "/tmp/linux-amd64"
+
+    - name: Install Gateway API Standard CRDs
+      ansible.builtin.command: >-
+        /usr/local/bin/kubectl apply --server-side -f
+        https://github.com/kubernetes-sigs/gateway-api/releases/download/{{ gateway_api_version }}/standard-install.yaml
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Ensure /etc/cilium directory exists
+      ansible.builtin.file:
+        path: /etc/cilium
+        state: directory
+        mode: '0755'
+
+    - name: Copy Cilium Helm values to primary node
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/files/cilium-values.yaml"
+        dest: "/etc/cilium/values.yaml"
+        mode: '0644'
+
+    - name: Add Cilium Helm repository
+      ansible.builtin.command: /usr/local/bin/helm repo add cilium https://helm.cilium.io/
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Update Helm repositories
+      ansible.builtin.command: /usr/local/bin/helm repo update cilium
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Deploy Cilium CNI via Helm
+      ansible.builtin.command: >-
+        /usr/local/bin/helm upgrade --install cilium cilium/cilium
+        --namespace kube-system
+        --version {{ cilium_version }}
+        -f /etc/cilium/values.yaml
+        --set-string k8sServiceHost={{ k3s_api_host | default(control_plane_vip) | quote }}
+        --set operator.replicas={{ cilium_operator_replicas | default(2) }}
+        --set hubble.enabled={{ cilium_hubble_enabled | default(true) | bool | lower }}
+        --set hubble.relay.enabled={{ cilium_hubble_enabled | default(true) | bool | lower }}
+        --set hubble.ui.enabled={{ cilium_hubble_enabled | default(true) | bool | lower }}
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Wait for Cilium DaemonSet to be ready
+      ansible.builtin.command: >-
+        /usr/local/bin/kubectl rollout status daemonset/cilium -n kube-system --timeout=180s
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Wait for all K3s nodes to transition to Ready
+      ansible.builtin.command: >-
+        /usr/local/bin/kubectl wait --for=condition=Ready nodes --all --timeout=120s
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+
+    - name: Wait for Cilium operator to be ready
+      ansible.builtin.command: >-
+        /usr/local/bin/kubectl rollout status deployment/cilium-operator -n kube-system --timeout=180s
+      environment:
+        KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      changed_when: false

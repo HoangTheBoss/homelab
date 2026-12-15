@@ -1,0 +1,15 @@
+apiVersion: cilium.io/v2alpha1
+kind: CiliumL2AnnouncementPolicy
+metadata:
+  name: lan-l2-policy
+spec:
+  serviceSelector:
+    matchLabels: {}
+  nodeSelector:
+    matchExpressions:
+      - key: "node.kubernetes.io/instance-type"
+        operator: NotIn
+        values: ["none"]
+  interfaces:
+    - "eth0"
+  loadBalancerIPs: true

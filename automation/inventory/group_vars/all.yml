@@ -1,0 +1,26 @@
+---
+# Cluster Networking
+control_plane_vip: "10.17.2.10"
+api_port: 6443
+network_interface: "eth0"
+pod_cidr: "10.42.0.0/16"
+service_cidr: "10.43.0.0/16"
+
+# K3s Configuration
+k3s_version: "v1.36.7+k3s1"
+cilium_version: "1.20.5"
+gateway_api_version: "v1.6.3"
+flux_version: "v2.10.2"
+k3s_token: "{{ lookup('ansible.builtin.env', 'K3S_TOKEN') }}"
+
+# kube-vip Configuration
+kube_vip_version: "v0.8.9"
+kube_vip_image: "ghcr.io/kube-vip/kube-vip:{{ kube_vip_version }}"
+
+# K3s Common Disable Arguments
+k3s_disable_args: >-
+  --flannel-backend=none
+  --disable-kube-proxy
+  --disable=traefik
+  --disable=servicelb
+  --disable-network-policy

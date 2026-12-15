@@ -1,0 +1,82 @@
+---
+- name: Deploy kube-vip HA static pod manifest
+  hosts: k3s_cluster
+  become: true
+  tasks:
+    - name: Ensure K3s static pod manifests directory exists
+      ansible.builtin.file:
+        path: /var/lib/rancher/k3s/agent/pod-manifests
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Create kube-vip static pod manifest
+      ansible.builtin.copy:
+        dest: /var/lib/rancher/k3s/agent/pod-manifests/kube-vip.yaml
+        owner: root
+        group: root
+        mode: '0644'
+        content: |
+          apiVersion: v1
+          kind: Pod
+          metadata:
+            name: kube-vip
+            namespace: kube-system
+          spec:
+            hostNetwork: true
+            hostAliases:
+            - hostnames:
+              - kubernetes
+              ip: 127.0.0.1
+            containers:
+            - name: kube-vip
+              image: {{ kube_vip_image }}
+              imagePullPolicy: IfNotPresent
+              args:
+              - manager
+              env:
+              - name: vip_arp
+                value: "true"
+              - name: port
+                value: "{{ api_port }}"
+              - name: vip_interface
+                value: "{{ network_interface }}"
+              - name: vip_cidr
+                value: "32"
+              - name: cp_enable
+                value: "true"
+              - name: cp_namespace
+                value: "kube-system"
+              - name: vip_ddns
+                value: "false"
+              - name: svc_enable
+                value: "false"
+              - name: vip_leaderelection
+                value: "true"
+              - name: vip_nodename
+                value: "{{ inventory_hostname }}"
+              - name: vip_leasename
+                value: "plndr-cp-lock"
+              - name: vip_leaseduration
+                value: "5"
+              - name: vip_renewdeadline
+                value: "3"
+              - name: vip_retryperiod
+                value: "1"
+              - name: address
+                value: "{{ control_plane_vip }}"
+              securityContext:
+                capabilities:
+                  add:
+                  - NET_ADMIN
+                  - NET_RAW
+              volumeMounts:
+              - mountPath: /etc/kubernetes/admin.conf
+                name: kubeconfig
+                readOnly: true
+            volumes:
+            - hostPath:
+                path: /etc/rancher/k3s/k3s.yaml
+                type: File
+              name: kubeconfig

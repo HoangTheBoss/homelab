@@ -1,0 +1,33 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: doplarr
+  namespace: media
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: doplarr
+  template:
+    metadata:
+      labels:
+        app: doplarr
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: doplarr
+          image: ghcr.io/activexray/doplarr_rs@sha256:3487e7193f14f8f7e290c69e9355a5ded548853ffa18b62178486ca33ce76820
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 256Mi}
+          volumeMounts:
+            - name: doplarr-config
+              mountPath: /config.toml
+              subPath: config.toml
+              readOnly: true
+      volumes:
+        - name: doplarr-config
+          persistentVolumeClaim:
+            claimName: doplarr-config

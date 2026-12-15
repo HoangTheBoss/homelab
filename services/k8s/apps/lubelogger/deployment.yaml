@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lubelogger
+  namespace: lubelogger
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: lubelogger
+  template:
+    metadata:
+      labels:
+        app: lubelogger
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: lubelogger
+          image: ghcr.io/hargata/lubelogger@sha256:c9d2bbb48c7f84d90e54496e2cd60422e56a5f2345c8a539ebe09f77e629d321
+          env:
+            - name: POSTGRES_CONNECTION
+              valueFrom:
+                secretKeyRef:
+                  name: lubelogger-postgres
+                  key: POSTGRES_CONNECTION
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: data
+              mountPath: /App/data
+            - name: keys
+              mountPath: /root/.aspnet/DataProtection-Keys
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: lubelogger-data
+        - name: keys
+          persistentVolumeClaim:
+            claimName: lubelogger-keys
