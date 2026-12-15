@@ -72,3 +72,7 @@ jobs:
       - name: Validate Apps Kustomization
         run: |
           kustomize build services/k8s/apps
+      - name: Validate opt-in monitoring and secrets
+        run: |
+          kustomize build services/k8s/platform/monitoring
+          kustomize build services/k8s/platform/secrets

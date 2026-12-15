@@ -5,3 +5,4 @@ resources:
   - lubelogger/
   - media/
   - authentik/
+  - admin-ui/

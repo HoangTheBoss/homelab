@@ -1,0 +1,9 @@
+k3s.nguyenhoang.cloud, longhorn.k3s.nguyenhoang.cloud, hubble.k3s.nguyenhoang.cloud {
+	import local_matcher
+	handle @local {
+		reverse_proxy 10.17.3.12:80
+	}
+	handle {
+		respond 403
+	}
+}
