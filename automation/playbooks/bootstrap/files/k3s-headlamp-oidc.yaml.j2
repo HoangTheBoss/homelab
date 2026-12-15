@@ -1,0 +1,6 @@
+kube-apiserver-arg+:
+  - oidc-issuer-url=https://auth.nguyenhoang.cloud/application/o/headlamp/
+  - oidc-client-id=nhc-headlamp
+  - oidc-username-claim=sub
+  - "oidc-username-prefix=authentik:headlamp:"
+  - {{ ('oidc-required-claim=sub=' ~ headlamp_oidc_subject) | to_json }}

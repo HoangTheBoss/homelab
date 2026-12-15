@@ -10,7 +10,13 @@ spec:
       sectionName: http
   hostnames: [k3s.nguyenhoang.cloud]
   rules:
-    - backendRefs:
+    - filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            set:
+              - name: X-Forwarded-Proto
+                value: https
+      backendRefs:
         - name: headlamp
           port: 80
 ---

@@ -1,0 +1,103 @@
+---
+# Run separately for each server, with the current kube-vip holder last.
+- name: Configure Headlamp OIDC on one K3s server
+  hosts: k3s_servers
+  become: true
+  gather_facts: false
+  serial: 1
+  any_errors_fatal: true
+  vars:
+    headlamp_oidc_subject: "{{ lookup('ansible.builtin.env', 'HEADLAMP_OIDC_SUBJECT') }}"
+    oidc_dropin: /etc/rancher/k3s/config.yaml.d/90-headlamp-oidc.yaml
+    oidc_issuer: https://auth.nguyenhoang.cloud/application/o/headlamp/
+  tasks:
+    - name: Require an explicit single-server limit and OIDC subject
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - headlamp_oidc_subject is match('^[A-Za-z0-9_.@-]+$')
+
+    - name: Check issuer discovery from this node
+      ansible.builtin.uri:
+        url: "{{ oidc_issuer }}.well-known/openid-configuration"
+        return_content: true
+      register: oidc_discovery
+      failed_when: oidc_discovery.status != 200 or oidc_discovery.json.issuer != oidc_issuer
+
+    - name: Check the API is currently ready before changing this server
+      ansible.builtin.command: /usr/local/bin/k3s kubectl get --raw=/readyz
+      changed_when: false
+
+    - name: Check the server runs a packaged K3s service
+      ansible.builtin.command: systemctl is-active k3s
+      changed_when: false
+
+    - name: Ensure the K3s drop-in directory exists
+      ansible.builtin.file:
+        path: /etc/rancher/k3s/config.yaml.d
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Record whether the drop-in already exists
+      ansible.builtin.stat:
+        path: "{{ oidc_dropin }}"
+      register: oidc_previous
+
+    - name: Install the Headlamp OIDC API server flags
+      ansible.builtin.template:
+        src: playbooks/bootstrap/files/k3s-headlamp-oidc.yaml.j2
+        dest: "{{ oidc_dropin }}"
+        owner: root
+        group: root
+        mode: '0644'
+        backup: true
+      register: oidc_flags
+
+    - name: Restart and verify this server, rolling back on failure
+      when: oidc_flags.changed
+      block:
+        - name: Restart only the selected server
+          ansible.builtin.systemd:
+            name: k3s
+            state: restarted
+
+        - name: Wait for this API server and its etcd connection to be ready
+          ansible.builtin.command: /usr/local/bin/k3s kubectl --request-timeout=5s get --raw=/readyz
+          register: oidc_api_ready
+          changed_when: false
+          until: oidc_api_ready.rc == 0 and oidc_api_ready.stdout == 'ok'
+          retries: 20
+          delay: 3
+      rescue:
+        - name: Restore prior drop-in from its backup
+          ansible.builtin.copy:
+            remote_src: true
+            src: "{{ oidc_flags.backup_file }}"
+            dest: "{{ oidc_dropin }}"
+            mode: '0644'
+          when: oidc_flags.backup_file is defined
+
+        - name: Remove the newly created drop-in if none existed
+          ansible.builtin.file:
+            path: "{{ oidc_dropin }}"
+            state: absent
+          when: not oidc_previous.stat.exists
+
+        - name: Restart using the previous configuration
+          ansible.builtin.systemd:
+            name: k3s
+            state: restarted
+
+        - name: Wait for the restored API server configuration to recover
+          ansible.builtin.command: /usr/local/bin/k3s kubectl --request-timeout=5s get --raw=/readyz
+          register: oidc_rollback_ready
+          changed_when: false
+          until: oidc_rollback_ready.rc == 0 and oidc_rollback_ready.stdout == 'ok'
+          retries: 20
+          delay: 3
+
+        - name: Stop the rollout after rollback
+          ansible.builtin.fail:
+            msg: "Headlamp OIDC was rolled back on {{ inventory_hostname }} and its API is ready; do not proceed to another server."

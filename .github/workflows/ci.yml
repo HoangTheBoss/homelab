@@ -47,6 +47,7 @@ jobs:
         run: |
           ansible-playbook --syntax-check site.yml
           ansible-playbook --syntax-check --limit k3s_primary pilot.yml
+          ansible-playbook --syntax-check headlamp-oidc.yml
       - name: Verify bootstrap inventory variables resolve
         run: |
           ansible-inventory --host k3s-01 | python -c 'import json, sys; variables = json.load(sys.stdin); assert all(variables.get(name) for name in ("node_ip", "k3s_version", "cilium_version", "gateway_api_version"))'

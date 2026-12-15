@@ -32,6 +32,22 @@ spec:
     config:
       unsafeUseServiceAccountToken: false
       pluginsDir: /headlamp/plugins
+      sessionTTL: 3600
+      oidc:
+        secret:
+          create: false
+        externalSecret:
+          enabled: true
+          name: headlamp-oidc
+          hasScopes: true
+        callbackURL: https://k3s.nguyenhoang.cloud/oidc-callback
+        usePKCE: true
+    # In external-Secret mode the chart renders the flags but not these env values.
+    env:
+      - name: OIDC_CALLBACK_URL
+        value: https://k3s.nguyenhoang.cloud/oidc-callback
+      - name: OIDC_USE_PKCE
+        value: "true"
     resources:
       requests:
         cpu: 25m
